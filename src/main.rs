@@ -1,4 +1,5 @@
-use std::io::{self, Read};
+mod input;
+use std::io;
 use std::process::ExitCode;
 
 fn run(input: &str, args: &[String]) -> Result<String, String> {
@@ -10,19 +11,30 @@ fn run(input: &str, args: &[String]) -> Result<String, String> {
     }
     let mut lines: Vec<_> = input.split_inclusive('\n').collect();
     let mut partitions = 2usize;
+    let mut work = 0usize;
+    let mut bytes = input.len();
     while !lines.is_empty() {
         let stride = lines.len().div_ceil(partitions);
-        let found = (0..lines.len()).step_by(stride).find_map(|start| {
+        let mut found = None;
+        for start in (0..lines.len()).step_by(stride) {
             let end = (start + stride).min(lines.len());
-            let candidate: Vec<_> = lines[..start]
+            work += bytes;
+            if work > 64 * 1024 * 1024 {
+                return Err("reduction exceeded the 64 MiB candidate work budget".into());
+            }
+            let candidate: String = lines[..start]
                 .iter()
                 .chain(&lines[end..])
                 .copied()
                 .collect();
-            candidate.concat().contains(marker).then_some(candidate)
-        });
-        if let Some(candidate) = found {
-            lines = candidate;
+            if candidate.contains(marker) {
+                found = Some((start, end, candidate.len()));
+                break;
+            }
+        }
+        if let Some((start, end, length)) = found {
+            lines.drain(start..end);
+            bytes = length;
             partitions = partitions.saturating_sub(1).max(2);
         } else if partitions >= lines.len() {
             break;
@@ -34,16 +46,31 @@ fn run(input: &str, args: &[String]) -> Result<String, String> {
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let mut input = String::new();
-    let result = io::stdin()
-        .read_to_string(&mut input)
+    let args = std::env::args_os()
+        .skip(1)
+        .map(|arg| arg.into_string().map_err(|_| "arguments must be UTF-8"))
+        .collect::<Result<Vec<_>, _>>();
+    let args = match args {
+        Ok(args) => args,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::from(2);
+        }
+    };
+    let result = input::text(io::stdin().lock(), 1024 * 1024)
         .map_err(|error| format!("stdin: {error}"))
-        .and_then(|_| run(&input, &args));
+        .and_then(|input| run(&input, &args));
     match result {
         Ok(output) => {
-            print!("{output}");
-            ExitCode::SUCCESS
+            use std::io::Write;
+            match std::io::stdout().lock().write_all(output.as_bytes()) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("stdout: {error}");
+                    ExitCode::from(2)
+                }
+            }
         }
         Err(error) => {
             eprintln!("{error}");

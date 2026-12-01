@@ -25,3 +25,9 @@ Run the tests with `cargo test --locked`.
 The predicate is a literal substring on a UTF-8 fixture. Integration with compiler or test subprocesses is future work.
 
 This project covers the scope proposed under `atto-minimize.rs`.
+
+## Input limits
+
+Standard input is limited to 1 MiB.
+
+Reduction stops with an error if testing candidate removals exceeds the 64 MiB work budget.
