@@ -1,0 +1,4 @@
+setup
+unrelated
+FAIL check 17
+cleanup
