@@ -85,7 +85,7 @@ mod tests {
     #[test]
     fn example() {
         assert_eq!(
-            run(include_str!("../examples/input.txt"), &["FAIL".to_owned()]).unwrap(),
+            run(include_str!("../../examples/input.txt"), &["FAIL".to_owned()]).unwrap(),
             "FAIL check 17\n"
         );
     }
